@@ -1,6 +1,26 @@
+# Dependencies
 node_modules/
+frontend/node_modules/
+
+# Builds
 dist/
+frontend/dist/
+
+# Environment — never commit real env files (examples are allowed)
 .env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Logs & coverage
 *.log
 coverage/
+
+# OS
 .DS_Store
+
+# Local tooling caches
+.tsbuildinfo
+frontend/.tsbuildinfo

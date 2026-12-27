@@ -1,8 +1,12 @@
 import { prisma } from '../../config/prisma';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import { recordRiderLocation } from './rider.location.service';
 import { dispatchService, OfferConflict } from '../dispatch/dispatch.service';
-import type { RiderLocationInput } from './rider.validators';
+import type {
+  RiderLocationInput,
+  CreateRiderProfileInput,
+  RiderAvailabilityInput,
+} from './rider.validators';
 import type { Actor } from '../orders/order.service';
 
 export const riderService = {
@@ -72,6 +76,50 @@ export const riderService = {
   async rejectOffer(riderId: string, offerId: string, actor: Actor) {
     await this.assertRiderAccess(riderId, actor);
     return dispatchService.rejectOffer({ offerId, riderId });
+  },
+
+  /** Self-service rider profile creation for an authenticated RIDER user. */
+  async createProfile(actor: Actor, input: CreateRiderProfileInput) {
+    if (actor.role !== 'RIDER') {
+      throw new ForbiddenError('Only rider accounts can create a rider profile');
+    }
+    const existing = await prisma.rider.findUnique({ where: { userId: actor.id } });
+    if (existing) {
+      throw new ConflictError('A rider profile already exists for this user');
+    }
+    return prisma.rider.create({
+      data: {
+        userId: actor.id,
+        name: input.name,
+        vehicleType: input.vehicleType ?? 'bike',
+        capacity: input.capacity ?? 2,
+        status: 'OFFLINE',
+      },
+    });
+  },
+
+  async getMyProfile(actor: Actor) {
+    if (actor.role !== 'RIDER') {
+      throw new ForbiddenError('Only rider accounts have a rider profile');
+    }
+    const rider = await prisma.rider.findUnique({ where: { userId: actor.id } });
+    if (!rider) {
+      throw new NotFoundError('Rider profile');
+    }
+    return rider;
+  },
+
+  /**
+   * Availability toggle. Going ONLINE only affects dispatch eligibility while
+   * GPS pings keep the Redis lastseen fresh; without pings the offline
+   * detector returns the rider to OFFLINE after RIDER_OFFLINE_SECONDS.
+   */
+  async setAvailability(riderId: string, actor: Actor, input: RiderAvailabilityInput) {
+    await this.assertRiderAccess(riderId, actor);
+    return prisma.rider.update({
+      where: { id: riderId },
+      data: { status: input.status },
+    });
   },
 };
 

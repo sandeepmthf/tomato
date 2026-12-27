@@ -317,6 +317,53 @@ export const orderService = {
     }
   },
 
+  /**
+   * Role-scoped order list. Customers see their own orders, restaurants see
+   * orders for their profile, riders see orders assigned to their profile.
+   * ADMIN uses the dedicated /api/admin/orders surface instead.
+   */
+  async listOrdersForActor(
+    actor: Actor,
+    query: { status?: OrderStatus; limit?: number; offset?: number },
+  ): Promise<{ orders: OrderDto[]; total: number; limit: number; offset: number }> {
+    if (actor.role === 'ADMIN') {
+      throw new ForbiddenError('Admins should use /api/admin/orders for full order visibility');
+    }
+
+    const where: Prisma.OrderWhereInput = {};
+    if (query.status) {
+      where.status = query.status;
+    }
+
+    if (actor.role === 'CUSTOMER') {
+      where.customerId = actor.id;
+    } else if (actor.role === 'RESTAURANT') {
+      const restaurant = await prisma.restaurant.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+      if (!restaurant) {
+        return { orders: [], total: 0, limit: query.limit ?? 20, offset: query.offset ?? 0 };
+      }
+      where.restaurantId = restaurant.id;
+    } else if (actor.role === 'RIDER') {
+      const rider = await prisma.rider.findUnique({
+        where: { userId: actor.id },
+        select: { id: true },
+      });
+      if (!rider) {
+        return { orders: [], total: 0, limit: query.limit ?? 20, offset: query.offset ?? 0 };
+      }
+      where.assignedRiderId = rider.id;
+    }
+
+    const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
+    const offset = Math.max(query.offset ?? 0, 0);
+
+    const { orders, total } = await orderRepository.listScoped(prisma, where, { limit, offset });
+    return { orders: orders.map(toOrderDto), total, limit, offset };
+  },
+
   async getOrderForActor(orderId: string, actor: Actor): Promise<OrderDto> {
     const order = await orderRepository.findById(prisma, orderId);
     if (!order) {

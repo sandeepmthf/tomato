@@ -53,3 +53,34 @@ export async function rejectOfferHandler(req: Request, res: Response, next: Next
     next(err);
   }
 }
+
+export async function createProfileHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rider = await riderService.createProfile(getActor(req), req.body);
+    sendSuccess(res, rider, 201, 'Rider profile created');
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getMyProfileHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rider = await riderService.getMyProfile(getActor(req));
+    sendSuccess(res, rider);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function setAvailabilityHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rider = await riderService.setAvailability(
+      req.params.id as string,
+      getActor(req),
+      req.body,
+    );
+    sendSuccess(res, { status: rider.status });
+  } catch (err) {
+    next(err);
+  }
+}

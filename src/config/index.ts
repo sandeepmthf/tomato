@@ -11,8 +11,13 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1).default('redis://127.0.0.1:6379'),
 
-  JWT_SECRET: z.string().min(16),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_EXPIRES_IN: z.string().default('12h'),
+  JWT_ISSUER: z.string().default('tomato-live'),
+  JWT_AUDIENCE: z.string().default('tomato-live-api'),
+
+  FRONTEND_URL: z.string().default(''),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
 
   WEBHOOK_SECRET: z.string().min(1),
   WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().positive().default(300),
@@ -38,13 +43,13 @@ const envSchema = z.object({
   ENABLE_EVAL_ENDPOINTS: z.enum(['true', 'false']).default('false'),
 
   RUN_WORKERS_IN_API: z.enum(['true', 'false']).default('true'),
+  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(8),
 });
 
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
   const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-  // eslint-disable-next-line no-console
   console.error(`Invalid environment configuration: ${issues}`);
   process.exit(1);
 }

@@ -165,6 +165,23 @@ export const swaggerSpec = {
           404: { description: 'Restaurant not found' },
         },
       },
+      get: {
+        tags: ['Orders'],
+        summary: 'List orders scoped to the authenticated role',
+        description:
+          'CUSTOMER sees own orders; RESTAURANT sees its restaurant orders; RIDER sees assigned orders. ADMIN uses /api/admin/orders.',
+        security: bearerAuth,
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+        ],
+        responses: {
+          200: { description: 'Paginated role-scoped order list' },
+          401: { description: 'Unauthorized' },
+          403: { description: 'Role not permitted (e.g. ADMIN)' },
+        },
+      },
     },
     '/api/orders/{id}': {
       get: {
@@ -431,6 +448,194 @@ export const swaggerSpec = {
           403: { description: 'Eval endpoints disabled' },
           404: { description: 'Route not mounted when disabled' },
         },
+      },
+    },
+    '/api/restaurants/me': {
+      get: {
+        tags: ['Restaurants'],
+        summary: 'Own restaurant profile with menu',
+        security: bearerAuth,
+        responses: {
+          200: { description: 'Restaurant profile' },
+          404: { description: 'No profile yet' },
+        },
+      },
+    },
+    '/api/restaurants/{id}/menu': {
+      get: {
+        tags: ['Restaurants'],
+        summary: 'Public menu (available items only)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          200: { description: 'Menu items' },
+          404: { description: 'Restaurant not found' },
+        },
+      },
+    },
+    '/api/restaurants/{id}/menu-items': {
+      post: {
+        tags: ['Restaurants'],
+        summary: 'Add a menu item (owner or admin)',
+        security: bearerAuth,
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'price'],
+                properties: {
+                  name: { type: 'string' },
+                  description: { type: 'string' },
+                  price: { type: 'number', minimum: 0 },
+                  category: { type: 'string' },
+                  isAvailable: { type: 'boolean' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: { description: 'Created' },
+          403: { description: 'Not your restaurant' },
+        },
+      },
+    },
+    '/api/restaurants/menu-items/{itemId}': {
+      patch: {
+        tags: ['Restaurants'],
+        summary: 'Update a menu item (owner or admin)',
+        security: bearerAuth,
+        parameters: [{ name: 'itemId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { 200: { description: 'Updated' }, 403: { description: 'Forbidden' }, 404: { description: 'Not found' } },
+      },
+      delete: {
+        tags: ['Restaurants'],
+        summary: 'Delete a menu item (owner or admin)',
+        security: bearerAuth,
+        parameters: [{ name: 'itemId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { 200: { description: 'Deleted' }, 403: { description: 'Forbidden' }, 404: { description: 'Not found' } },
+      },
+    },
+    '/api/riders': {
+      post: {
+        tags: ['Riders'],
+        summary: 'Create own rider profile (RIDER role only)',
+        security: bearerAuth,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string' },
+                  vehicleType: { type: 'string' },
+                  capacity: { type: 'integer', minimum: 1, maximum: 10, default: 2 },
+                },
+              },
+            },
+          },
+        },
+        responses: { 201: { description: 'Profile created' }, 403: { description: 'Not a rider account' }, 409: { description: 'Profile exists' } },
+      },
+    },
+    '/api/riders/me': {
+      get: {
+        tags: ['Riders'],
+        summary: 'Own rider profile',
+        security: bearerAuth,
+        responses: { 200: { description: 'Profile' }, 404: { description: 'No profile yet' } },
+      },
+    },
+    '/api/riders/{id}/availability': {
+      post: {
+        tags: ['Riders'],
+        summary: 'Toggle availability (own profile or admin)',
+        description: 'Going ONLINE only affects dispatch eligibility while GPS pings keep the Redis lastseen fresh; without pings the rider returns to OFFLINE after RIDER_OFFLINE_SECONDS.',
+        security: bearerAuth,
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['ONLINE', 'OFFLINE'] } } },
+            },
+          },
+        },
+        responses: { 200: { description: 'Availability updated' }, 403: { description: 'Forbidden' } },
+      },
+    },
+    '/api/riders/{id}/offers/{offerId}/reject': {
+      post: {
+        tags: ['Riders'],
+        summary: 'Reject an offer (releases capacity, triggers re-dispatch)',
+        security: bearerAuth,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'offerId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { 200: { description: 'Rejected' }, 404: { description: 'Offer not found' }, 409: { description: 'Offer no longer pending' } },
+      },
+    },
+    '/api/admin/metrics': {
+      get: {
+        tags: ['Admin'],
+        summary: 'Operational metrics (ADMIN only)',
+        security: bearerAuth,
+        responses: { 200: { description: 'Metrics' }, 401: { description: 'Unauthorized' }, 403: { description: 'Not admin' } },
+      },
+    },
+    '/api/admin/orders': {
+      get: {
+        tags: ['Admin'],
+        summary: 'All orders with optional status filter (ADMIN only)',
+        security: bearerAuth,
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 200 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 } },
+        ],
+        responses: { 200: { description: 'Order list' }, 403: { description: 'Not admin' } },
+      },
+    },
+    '/api/admin/orders/{id}/delay-classification': {
+      get: {
+        tags: ['Admin'],
+        summary: 'Delay classification for an order (ADMIN only)',
+        security: bearerAuth,
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { 200: { description: 'Classification' }, 404: { description: 'Order not found' } },
+      },
+    },
+    '/api/admin/riders': {
+      get: {
+        tags: ['Admin'],
+        summary: 'Rider roster with capacity info (ADMIN only)',
+        security: bearerAuth,
+        responses: { 200: { description: 'Riders' }, 403: { description: 'Not admin' } },
+      },
+    },
+    '/api/admin/restaurants': {
+      get: {
+        tags: ['Admin'],
+        summary: 'Restaurant roster with order counts (ADMIN only)',
+        security: bearerAuth,
+        responses: { 200: { description: 'Restaurants' }, 403: { description: 'Not admin' } },
+      },
+    },
+    '/api/admin/offers': {
+      get: {
+        tags: ['Admin'],
+        summary: 'Recent dispatch offers (ADMIN only)',
+        security: bearerAuth,
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['PENDING', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CANCELLED'] } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 100, maximum: 500 } },
+        ],
+        responses: { 200: { description: 'Offers' }, 403: { description: 'Not admin' } },
       },
     },
   },

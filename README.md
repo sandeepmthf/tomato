@@ -1,14 +1,23 @@
 # Tomato Live
 
-High-throughput food delivery order dispatch and live tracking backend.
+High-throughput food delivery order dispatch and live tracking platform —
+**Node.js/TypeScript backend + React/Vite frontend**.
 
-Tomato operates in one city and handles **50,000 orders/day**. This backend assigns the
+Tomato operates in one city and handles **50,000 orders/day**. This platform assigns the
 nearest available rider the moment an order becomes `READY`, guarantees **no order is ever
 assigned to two riders**, **never exceeds a rider's carrying capacity**, expires offers
 after **30 seconds** with automatic re-dispatch, ingests GPS pings every **5 seconds**,
 marks riders offline after **60 seconds** of silence, streams live tracking over
 Socket.IO/SSE, verifies payment webhooks with **HMAC-SHA256**, and answers customer
 support questions with a **grounded** AI assistant that only reports real database facts.
+
+**Frontend** (`frontend/`): customer ordering + live tracking (Leaflet map), restaurant
+kitchen dashboard + menu manager, rider hub (availability, GPS sharing, offers,
+deliveries), and an admin operations console — all against the real backend APIs.
+
+**Deployment**: frontend on **Vercel** (root `frontend/`), API + BullMQ worker on
+**Render** (repo root), managed PostgreSQL + Redis — see [DEPLOYMENT.md](DEPLOYMENT.md).
+Security policy: [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -86,33 +95,45 @@ support questions with a **grounded** AI assistant that only reports real databa
 
 ```
 src/
-  config/            env (Zod-validated), prisma, redis, swagger spec
-  middleware/        auth (JWT + roles), validate (Zod), errorHandler
+  config/            env (Zod-validated), prisma, redis, cors allowlist, swagger spec
+  middleware/        auth (JWT + roles), validate (Zod), errorHandler, rateLimit
   modules/
-    auth/            register/login/me, JWT service
+    auth/            register/login/me, JWT service (HS256 + iss/aud)
     users/           user repository
-    restaurants/     restaurant CRUD
-    orders/          create (idempotent), state machine, history, outbox
+    restaurants/     profiles, menu CRUD, starter menu
+    orders/          create (idempotent), state machine, role-scoped list, history, outbox
     dispatch/        dispatch engine: offers, accept/reject/expire, capacity
-    riders/          location ingestion (Redis GEO), offers list/accept/reject
+    riders/          location ingestion (Redis GEO), offers, profiles, availability
     payments/        webhook signature verification + idempotent processing
     tracking/        ETA service (Haversine), SSE tracking controller
     support/         grounded AI assistant: tools, LLM adapter, deterministic fallback
+    admin/           metrics, orders/riders/restaurants/offers, delay classification
     eval/            evaluation actor seeding (exact contract)
   queues/            BullMQ connections + queue helpers
   workers/           worker module + standalone worker process entry
   realtime/          Redis event bus, Socket.IO server, SSE manager
   shared/            errors, response envelope, logger, idempotency helper
-  app.ts             Express app factory
+  app.ts             Express app factory (helmet, CORS, rate limits)
   server.ts          API process (optional in-process workers)
   worker.ts          standalone worker process
 prisma/              schema + migrations (incl. raw-SQL constraint migration)
-scripts/             simulator.ts, smoke-test.sh
+frontend/            React 19 + Vite + Tailwind + Router + Socket.IO client + Leaflet
+  src/
+    api/             axios client (token interceptors), typed API models
+    auth/            AuthContext (persistence), role-guarded routes
+    cart/            cart context (sessionStorage)
+    hooks/           useOrderTracking (Socket.IO live events)
+    components/      Layout, UI kit, OrderMap (Leaflet)
+    pages/           auth | customer | restaurant | rider | admin
+scripts/             simulator.ts, smoke-test.sh, simulate-payment.sh, scan-secrets.sh
+.github/workflows/   ci.yml (tests with PG+Redis services), security.yml (gitleaks, audit)
 tests/
   unit/              ETA, signature, state machine, hashing
-  integration/       auth, orders, payments, riders, tracking, support, eval
+  integration/       auth, orders, payments, riders, tracking, support, eval,
+                     admin, catalog (menus/profiles/lists), security (JWT/headers/CORS)
   dispatch/          concurrency/race suite + end-to-end worker pipeline
   helpers/           factories, db clean, offer expiry helper
+render.yaml          Render blueprint (api, worker, pg, redis)
 ```
 
 ## 5. Installation
@@ -183,21 +204,40 @@ database-enforced rather than application-enforced.
 
 ## 10. Development Commands
 
+Backend (repo root):
+
 ```bash
 npm run dev              # API with tsx watch (workers in-process by default)
 npm run dev:all          # API + separate worker process concurrently
 npm run worker           # standalone worker process (tsx)
 npm run build            # tsc → dist/
 npm start                # node dist/server.js
-npm run worker:prod      # node dist/worker.js
+npm run worker:prod      # node dist/worker.js (alias: npm run start:worker)
 npm test                 # full Jest suite (runInBand)
 npm run test:unit        # unit only
 npm run test:integration # integration only
 npm run test:dispatch    # dispatch concurrency suite (longer timeout)
 npm run simulator        # 200-order / 100-rider simulation
 npm run typecheck        # tsc --noEmit
-bash scripts/smoke-test.sh   # E2E HTTP smoke test against a running server
+bash scripts/scan-secrets.sh      # secret scan (gitleaks or pattern fallback)
+bash scripts/smoke-test.sh        # E2E HTTP smoke test against a running server
+bash scripts/simulate-payment.sh <orderId> <amount>   # dev: pay an order via the REAL signed webhook path
 ```
+
+Frontend (`frontend/`):
+
+```bash
+cd frontend
+npm install
+npm run dev              # Vite dev server on :5173 (expects backend on :3000)
+npm run build            # tsc -b && vite build → dist/
+npm run lint             # oxlint
+npm run preview          # serve the production build locally
+```
+
+Local wiring: backend `.env` needs `FRONTEND_URL=http://localhost:5173` (CORS
+allowlist); frontend `.env` (optional) sets `VITE_API_URL` / `VITE_SOCKET_URL`
+(defaults to `http://localhost:3000`).
 
 ## 11. API Documentation
 
@@ -377,10 +417,14 @@ Last verified run (2026-12-27): 200/200 orders assigned & delivered, 38 expired 
 ## 20. Testing
 
 ```bash
-npm test                 # everything (161 tests)
+npm test                 # backend: everything (213 tests)
 npm run test:unit        # 31 unit tests
-npm run test:integration # auth/orders/payments/riders/tracking/support/eval
+npm run test:integration # auth/orders/payments/riders/tracking/support/eval/admin/catalog/security
 npm run test:dispatch    # 29 dispatch race/concurrency tests + e2e worker pipeline
+
+cd frontend
+npm run build            # tsc -b && vite build
+npm run lint             # oxlint
 ```
 
 Integration and dispatch tests run against **real PostgreSQL and Redis** (test DB
@@ -391,12 +435,18 @@ concurrent transition races, webhook signature/tamper/replay/amount/currency, GP
 validation, offline detection, exact offer contracts, nearest-rider selection, capacity
 bounds, duplicate dispatch jobs, two-worker races, concurrent acceptance of the same and
 of different offers, accept-vs-expire races, SSE/Socket.IO authorization and event
-publication, ETA computation, grounded support answers, and the eval contract.
+publication, ETA computation, grounded support answers, the eval contract, admin
+surfaces, menu/profile/list endpoints, JWT algorithm+iss+aud pinning, password policy,
+security headers, CORS allowlist behaviour, and rate-limit header presence.
 
 ## 21. Deployment
 
+**Full guide: [DEPLOYMENT.md](DEPLOYMENT.md)** — Vercel (frontend) + Render (API,
+worker, PostgreSQL, Redis) with a `render.yaml` blueprint and the complete
+environment-variable matrix.
+
 ```bash
-# Docker (recommended)
+# Docker (self-hosted alternative)
 cp .env.example .env   # set JWT_SECRET, WEBHOOK_SECRET, passwords
 docker compose up -d --build
 # services: postgres (health: pg_isready), redis (health: ping),
@@ -408,8 +458,25 @@ Set `RUN_WORKERS_IN_API=false` when running the dedicated `worker` service (comp
 does this automatically) and scale workers with `docker compose up -d --scale worker=N`.
 
 Production checklist: strong `JWT_SECRET`/`WEBHOOK_SECRET`, `ENABLE_EVAL_ENDPOINTS=false`,
-TLS-terminating proxy in front (Socket.IO + SSE work through it with buffering off for
-`/api/orders/*/track`), Postgres/Redis backups, log aggregation (pino JSON on stdout).
+`FRONTEND_URL` set to the deployed frontend origin, TLS everywhere (including
+`rediss://` Redis and `sslmode=require` Postgres where supported), rate-limit Redis
+store for multi-replica API, Postgres/Redis backups, log aggregation (pino JSON on stdout).
+
+## 21a. Security Checklist
+
+- [x] JWT: HS256 pinned, issuer/audience validated, expiration, strong env secret (≥32 chars)
+- [x] bcrypt password hashing; strength policy; generic login errors; login/register rate limits
+- [x] Role guards + object-level authorization (IDOR tests) on every route
+- [x] Helmet security headers; strict CSP (`default-src 'none'`) on `/api`; no stack traces in prod
+- [x] CORS allowlist from `FRONTEND_URL` (no wildcard for the authenticated API)
+- [x] Per-route rate limiting with IPv6-aware keys (auth, webhook, orders, support/LLM, GPS, eval, admin)
+- [x] Webhook: raw-body HMAC-SHA256, timing-safe compare, tolerance window, replay store, amount/currency checks
+- [x] Parameterized queries only (Prisma + tagged-template raw SQL); Zod validation on all inputs; 256kb body limit
+- [x] DB-enforced invariants: partial unique indexes + CHECK constraints (double-assignment / capacity)
+- [x] Secrets: env-only, `.env` ignored, placeholder templates, redacted logging
+- [x] CI: gitleaks (tree + full history), `npm audit --audit-level=high`, strict tsc, build, full test suite
+- [x] Eval endpoint unmounted unless `ENABLE_EVAL_ENDPOINTS=true`, rate-limited, input-capped
+- [x] Socket.IO: JWT handshake auth, connection throttling, authorized room subscriptions, resubscribe-on-reconnect
 
 ## 22. Known Limitations
 
@@ -434,6 +501,14 @@ TLS-terminating proxy in front (Socket.IO + SSE work through it with buffering o
   and follow standard patterns, but the dev machine had no Docker daemon; they were
   verified by construction (typecheck/build/smoke test of the same artifacts run
   natively). Local dev/test used native PostgreSQL 15 + Redis 8.
+- **Browser-level E2E not exercised** — the frontend production build, typecheck and
+  lint pass and the built bundle was verified to serve (index, SPA fallback, assets),
+  but no headless browser was available in the dev environment; UI flows were verified
+  against the same API contracts the backend test suite covers. Run a manual browser
+  pass (or add Playwright) before relying on UI regressions.
+- **Vercel/Render deployments not performed** — no deployment credentials were used;
+  `render.yaml`, `vercel.json` and DEPLOYMENT.md are provided and the underlying
+  artifacts (builds, health endpoint, migrations) were verified locally.
 
 ---
 

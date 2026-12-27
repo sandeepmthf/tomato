@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { orderService } from './order.service';
 import { sendSuccess } from '../../shared/response';
 import { BadRequestError } from '../../shared/errors';
+import type { ListOrdersQuery } from './order.validators';
 
 export async function createOrderHandler(req: Request, res: Response, next: NextFunction) {
   try {
@@ -49,6 +50,21 @@ export async function getOrderHandler(req: Request, res: Response, next: NextFun
       { id: req.user.id, role: req.user.role },
     );
     sendSuccess(res, order);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listOrdersHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) {
+      throw new BadRequestError('Authentication required');
+    }
+    const result = await orderService.listOrdersForActor(
+      { id: req.user.id, role: req.user.role },
+      req.query as unknown as ListOrdersQuery,
+    );
+    sendSuccess(res, result);
   } catch (err) {
     next(err);
   }

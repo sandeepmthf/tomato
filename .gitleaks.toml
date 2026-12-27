@@ -1,0 +1,19 @@
+title = "tomato-live gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# Explicit, narrowly scoped allowlist for values that are NOT real secrets:
+#  - tests/setupEnv.ts: fake JWT secret used only by the test harness
+#  - .env.example: placeholder template (spec-mandated test webhook secret)
+#  - scripts/*.sh: demo helpers referencing the spec's test webhook secret
+#  - docker-compose.yml: local-dev default credentials with :-fallback syntax
+# Real secrets must NEVER be added here; rotate anything that leaks.
+[allowlist]
+description = "documented test fixtures and placeholder templates"
+paths = [
+  '''tests/setupEnv\.ts''',
+  '''(^|/)\.env\.example$''',
+  '''scripts/(smoke-test|simulate-payment|scan-secrets)\.sh''',
+  '''(^|/)docker-compose\.yml$''',
+]

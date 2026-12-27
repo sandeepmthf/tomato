@@ -10,14 +10,28 @@ import type { UserRole } from '@prisma/client';
 
 const BCRYPT_ROUNDS = 10;
 
+const JWT_ALGORITHM = 'HS256' as const;
+
 export function signToken(userId: string, role: UserRole, email: string): string {
   const payload: JwtPayload = { sub: userId, role, email };
-  const options: SignOptions = { expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'] };
+  const options: SignOptions = {
+    algorithm: JWT_ALGORITHM,
+    expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
+  };
   return jwt.sign(payload, env.JWT_SECRET, options);
 }
 
 export function verifyToken(token: string): JwtPayload {
-  return jwt.verify(token, env.JWT_SECRET) as JwtPayload;
+  // Algorithm is pinned: tokens signed with other algorithms (e.g. "none" or
+  // asymmetric key-confusion variants) are rejected. Issuer and audience are
+  // validated against configuration.
+  return jwt.verify(token, env.JWT_SECRET, {
+    algorithms: [JWT_ALGORITHM],
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
+  }) as JwtPayload;
 }
 
 export async function register(input: RegisterInput): Promise<RegisterResult> {

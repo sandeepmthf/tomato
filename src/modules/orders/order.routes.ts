@@ -3,7 +3,9 @@ import * as controller from './order.controller';
 import { trackHandler } from '../tracking/tracking.controller';
 import { authenticate, authorize } from '../../middleware/auth';
 import { validateBody, validateParams } from '../../middleware/validate';
-import { createOrderSchema, orderStatusSchema } from './order.validators';
+import { createOrderSchema, orderStatusSchema, listOrdersQuerySchema } from './order.validators';
+import { orderCreateLimiter } from '../../middleware/rateLimit';
+import { validateQuery } from '../../middleware/validate';
 import { z } from 'zod';
 
 export const orderRouter = Router();
@@ -14,8 +16,17 @@ orderRouter.post(
   '/',
   authenticate,
   authorize('CUSTOMER', 'ADMIN'),
+  orderCreateLimiter,
   validateBody(createOrderSchema),
   controller.createOrderHandler,
+);
+
+orderRouter.get(
+  '/',
+  authenticate,
+  authorize('CUSTOMER', 'RESTAURANT', 'RIDER'),
+  validateQuery(listOrdersQuerySchema),
+  controller.listOrdersHandler,
 );
 
 orderRouter.get(

@@ -22,5 +22,23 @@ export const orderStatusSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 
+export const listOrdersQuerySchema = z.object({
+  status: z
+    .enum([
+      'PENDING_PAYMENT',
+      'PLACED',
+      'ACCEPTED',
+      'READY',
+      'PICKED_UP',
+      'DELIVERED',
+      'CANCELLED',
+      'PAYMENT_FAILED',
+    ])
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type OrderStatusInput = z.infer<typeof orderStatusSchema>;
+export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;

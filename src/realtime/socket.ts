@@ -4,7 +4,28 @@ import { verifyToken } from '../modules/auth/auth.service';
 import { prisma } from '../config/prisma';
 import { onTrackingEvent, removeTrackingListener, type TrackingEvent } from './bus';
 import { logger } from '../shared/logger';
+import { isAllowedOrigin } from '../config/cors';
 import type { UserRole } from '@prisma/client';
+
+const CONNECTION_WINDOW_MS = 10_000;
+const MAX_CONNECTIONS_PER_WINDOW = 30;
+const connectionTimestamps = new Map<string, number[]>();
+
+function isConnectionRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (connectionTimestamps.get(ip) ?? []).filter((t) => now - t < CONNECTION_WINDOW_MS);
+  recent.push(now);
+  connectionTimestamps.set(ip, recent);
+  if (connectionTimestamps.size > 10_000) {
+    // Defensive bound on the tracking map itself.
+    for (const [key, timestamps] of connectionTimestamps) {
+      if (timestamps.every((t) => now - t >= CONNECTION_WINDOW_MS)) {
+        connectionTimestamps.delete(key);
+      }
+    }
+  }
+  return recent.length > MAX_CONNECTIONS_PER_WINDOW;
+}
 
 interface AuthedSocketData {
   userId: string;
@@ -43,10 +64,23 @@ function handleTrackingEvent(event: TrackingEvent): void {
 export function initRealtime(httpServer: HttpServer): { close: () => Promise<void> } {
   io = new Server(httpServer, {
     path: '/socket.io',
-    cors: { origin: '*', methods: ['GET', 'POST'] },
+    cors: {
+      origin: (
+        requestOrigin: string | undefined,
+        callback: (err: Error | null, value: boolean) => void,
+      ) => {
+        callback(null, isAllowedOrigin(requestOrigin));
+      },
+      methods: ['GET', 'POST'],
+    },
   });
 
   io.use((socket, next) => {
+    const ip = socket.handshake.address || 'unknown';
+    if (isConnectionRateLimited(ip)) {
+      next(new Error('Too many connection attempts'));
+      return;
+    }
     const token =
       (socket.handshake.auth?.token as string | undefined) ??
       (socket.handshake.query?.token as string | undefined);

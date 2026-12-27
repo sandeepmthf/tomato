@@ -85,25 +85,25 @@ export async function startWorkers(): Promise<void> {
 
   const queue = getDispatchQueue();
 
-  await queue.add(
-    JOB_DETECT_OFFLINE,
-    {},
-    { repeat: { every: 15_000 }, removeOnComplete: true, removeOnFail: false },
+  await queue.upsertJobScheduler(
+    `${JOB_DETECT_OFFLINE}-scheduler`,
+    { every: 15_000 },
+    { name: JOB_DETECT_OFFLINE, data: {}, opts: { removeOnComplete: true, removeOnFail: false } },
   );
-  await queue.add(
-    JOB_SWEEP_EXPIRED_OFFERS,
-    {},
-    { repeat: { every: 10_000 }, removeOnComplete: true, removeOnFail: false },
+  await queue.upsertJobScheduler(
+    `${JOB_SWEEP_EXPIRED_OFFERS}-scheduler`,
+    { every: 10_000 },
+    { name: JOB_SWEEP_EXPIRED_OFFERS, data: {}, opts: { removeOnComplete: true, removeOnFail: false } },
   );
-  await queue.add(
-    JOB_PUBLISH_OUTBOX,
-    {},
-    { repeat: { every: OUTBOX_POLL_INTERVAL_MS }, removeOnComplete: true, removeOnFail: false },
+  await queue.upsertJobScheduler(
+    `${JOB_PUBLISH_OUTBOX}-scheduler`,
+    { every: OUTBOX_POLL_INTERVAL_MS },
+    { name: JOB_PUBLISH_OUTBOX, data: {}, opts: { removeOnComplete: true, removeOnFail: false } },
   );
-  await queue.add(
-    JOB_RETRY_UNASSIGNED,
-    {},
-    { repeat: { every: 10_000 }, removeOnComplete: true, removeOnFail: false },
+  await queue.upsertJobScheduler(
+    `${JOB_RETRY_UNASSIGNED}-scheduler`,
+    { every: 10_000 },
+    { name: JOB_RETRY_UNASSIGNED, data: {}, opts: { removeOnComplete: true, removeOnFail: false } },
   );
 
   outboxTimer = setInterval(() => {

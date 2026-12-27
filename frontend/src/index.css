@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+body {
+  @apply bg-stone-50 text-stone-900 antialiased;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.btn,
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-success {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.btn-primary {
+  @apply bg-[#e23d28] text-white hover:bg-[#c73320];
+}
+
+.btn-secondary {
+  @apply border border-stone-300 bg-white text-stone-700 hover:bg-stone-100;
+}
+
+.btn-danger {
+  @apply bg-red-600 text-white hover:bg-red-700;
+}
+
+.btn-success {
+  @apply bg-emerald-600 text-white hover:bg-emerald-700;
+}
+
+.card {
+  @apply rounded-xl border border-stone-200 bg-white p-5 shadow-sm;
+}
+
+.input {
+  @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#e23d28] focus:ring-2 focus:ring-[#e23d28]/20;
+}
+
+.label {
+  @apply mb-1 block text-sm font-medium text-stone-700;
+}
+
+.badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}

@@ -29,7 +29,9 @@ export interface EvalActorsResponse {
 const BCRYPT_ROUNDS = 10;
 
 function randomPassword(): string {
-  return crypto.randomBytes(24).toString('base64url');
+  // Shape guarantees the registration strength policy (letters + digits, >= 10
+  // chars) so seeded actors could also log in with a password if needed.
+  return `Tm${crypto.randomBytes(18).toString('base64url')}9`;
 }
 
 function jitter(meters: number, near: { lat: number; lng: number }): { lat: number; lng: number } {
@@ -93,6 +95,14 @@ export const evalService = {
           address: `Eval address ${i + 1}, Eval City`,
           latitude: pos.lat,
           longitude: pos.lng,
+          menuItems: {
+            create: [
+              { name: 'Butter Chicken', description: 'Tandoori chicken in tomato-butter gravy', price: 320, category: 'Mains' },
+              { name: 'Paneer Tikka Masala', description: 'Cottage cheese in spiced masala', price: 280, category: 'Mains' },
+              { name: 'Garlic Naan', description: 'Leavened bread with garlic butter', price: 60, category: 'Breads' },
+              { name: 'Mango Lassi', description: 'Chilled mango yogurt drink', price: 90, category: 'Beverages' },
+            ],
+          },
         },
       });
 

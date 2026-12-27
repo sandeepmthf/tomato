@@ -108,6 +108,29 @@ export interface TestOrderSeed {
   deliveryLng: number;
 }
 
+export type OrderSeedStatus =
+  | 'PENDING_PAYMENT'
+  | 'PLACED'
+  | 'ACCEPTED'
+  | 'READY'
+  | 'PICKED_UP'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+const STATUS_ORDER: OrderSeedStatus[] = [
+  'PENDING_PAYMENT',
+  'PLACED',
+  'ACCEPTED',
+  'READY',
+  'PICKED_UP',
+  'DELIVERED',
+];
+
+function reachedStatus(status: OrderSeedStatus, target: OrderSeedStatus): boolean {
+  if (status === 'CANCELLED') return false;
+  return STATUS_ORDER.indexOf(status) >= STATUS_ORDER.indexOf(target);
+}
+
 export async function createOrderDirect(
   customer: TestUser,
   restaurant: TestRestaurant,
@@ -115,7 +138,7 @@ export async function createOrderDirect(
     items?: Array<{ name: string; quantity: number; unitPrice: number }>;
     deliveryLat?: number;
     deliveryLng?: number;
-    status?: 'PENDING_PAYMENT' | 'PLACED' | 'ACCEPTED' | 'READY';
+    status?: OrderSeedStatus;
   } = {},
 ): Promise<TestOrderSeed> {
   const items = options.items ?? [
@@ -128,20 +151,25 @@ export async function createOrderDirect(
   const deliveryLat = options.deliveryLat ?? restaurant.lat + 0.005;
   const deliveryLng = options.deliveryLng ?? restaurant.lng + 0.005;
 
+  const status = options.status ?? 'PENDING_PAYMENT';
+  const now = new Date();
   const order = await prisma.order.create({
     data: {
       customerId: customer.id,
       restaurantId: restaurant.id,
-      status: options.status ?? 'PENDING_PAYMENT',
-      paymentStatus: options.status && options.status !== 'PENDING_PAYMENT' ? 'PAID' : 'PENDING',
+      status,
+      paymentStatus: status !== 'PENDING_PAYMENT' ? 'PAID' : 'PENDING',
       subtotal,
       deliveryFee,
       total,
       deliveryAddress: '42 Fake Avenue, Test City',
       deliveryLat,
       deliveryLng,
-      placedAt: options.status && options.status !== 'PENDING_PAYMENT' ? new Date() : null,
-      readyAt: options.status === 'READY' ? new Date() : null,
+      placedAt: reachedStatus(status, 'PLACED') ? now : null,
+      readyAt: reachedStatus(status, 'READY') ? now : null,
+      pickedUpAt: reachedStatus(status, 'PICKED_UP') ? now : null,
+      deliveredAt: reachedStatus(status, 'DELIVERED') ? now : null,
+      cancelledAt: status === 'CANCELLED' ? now : null,
       items: {
         create: items.map((i) => ({
           name: i.name,

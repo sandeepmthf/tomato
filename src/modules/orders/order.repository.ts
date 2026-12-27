@@ -57,6 +57,24 @@ export const orderRepository = {
     return db.order.findUnique({ where: { id }, include: ORDER_DETAIL_INCLUDE });
   },
 
+  async listScoped(
+    db: DbClient,
+    where: Prisma.OrderWhereInput,
+    options: { limit: number; offset: number },
+  ): Promise<{ orders: OrderWithRelations[]; total: number }> {
+    const [orders, total] = await Promise.all([
+      db.order.findMany({
+        where,
+        include: ORDER_DETAIL_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        take: options.limit,
+        skip: options.offset,
+      }),
+      db.order.count({ where }),
+    ]);
+    return { orders, total };
+  },
+
   async findByIdSimple(db: DbClient, id: string): Promise<Order | null> {
     return db.order.findUnique({ where: { id } });
   },

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as controller from './auth.controller';
+import { loginLimiter, registerLimiter } from '../../middleware/rateLimit';
 
 export const authRouter = Router();
 
@@ -26,7 +27,7 @@ export const authRouter = Router();
  *       201: { description: Registration successful }
  *       409: { description: Email already exists }
  */
-authRouter.post('/register', controller.authValidation.register, controller.registerHandler);
+authRouter.post('/register', registerLimiter, controller.authValidation.register, controller.registerHandler);
 
 /**
  * @openapi
@@ -48,7 +49,7 @@ authRouter.post('/register', controller.authValidation.register, controller.regi
  *       200: { description: Login successful }
  *       401: { description: Invalid credentials }
  */
-authRouter.post('/login', controller.authValidation.login, controller.loginHandler);
+authRouter.post('/login', loginLimiter, controller.authValidation.login, controller.loginHandler);
 
 /**
  * @openapi
