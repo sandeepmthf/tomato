@@ -1,0 +1,106 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tomato}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tomato_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-tomato}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-tomato} -d ${POSTGRES_DB:-tomato}']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tomato}:${POSTGRES_PASSWORD:-tomato_dev_password}@postgres:5432/${POSTGRES_DB:-tomato}?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
+      WEBHOOK_TOLERANCE_SECONDS: ${WEBHOOK_TOLERANCE_SECONDS:-300}
+      DISPATCH_OFFER_TTL_SECONDS: ${DISPATCH_OFFER_TTL_SECONDS:-30}
+      RIDER_OFFLINE_SECONDS: ${RIDER_OFFLINE_SECONDS:-60}
+      RIDER_LOCATION_TTL_SECONDS: ${RIDER_LOCATION_TTL_SECONDS:-120}
+      RIDER_RADIUS_METERS: ${RIDER_RADIUS_METERS:-5000}
+      MAX_DISPATCH_CANDIDATES: ${MAX_DISPATCH_CANDIDATES:-100}
+      DELIVERY_FEE: ${DELIVERY_FEE:-30}
+      ETA_AVG_SPEED_KMH: ${ETA_AVG_SPEED_KMH:-20}
+      ETA_HANDOFF_BUFFER_MIN: ${ETA_HANDOFF_BUFFER_MIN:-3}
+      ETA_PREP_BUFFER_MIN: ${ETA_PREP_BUFFER_MIN:-0}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      ENABLE_EVAL_ENDPOINTS: ${ENABLE_EVAL_ENDPOINTS:-false}
+      RUN_WORKERS_IN_API: ${RUN_WORKERS_IN_API:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - '${PORT:-3000}:3000'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tomato}:${POSTGRES_PASSWORD:-tomato_dev_password}@postgres:5432/${POSTGRES_DB:-tomato}?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
+      DISPATCH_OFFER_TTL_SECONDS: ${DISPATCH_OFFER_TTL_SECONDS:-30}
+      RIDER_OFFLINE_SECONDS: ${RIDER_OFFLINE_SECONDS:-60}
+      RIDER_LOCATION_TTL_SECONDS: ${RIDER_LOCATION_TTL_SECONDS:-120}
+      RIDER_RADIUS_METERS: ${RIDER_RADIUS_METERS:-5000}
+      MAX_DISPATCH_CANDIDATES: ${MAX_DISPATCH_CANDIDATES:-100}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-8}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    command: ['node', 'dist/worker.js']
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:

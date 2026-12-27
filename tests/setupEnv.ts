@@ -1,0 +1,22 @@
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
+  'postgresql://tomato:tomato_dev_password@127.0.0.1:5432/tomato_test?schema=public';
+process.env.REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379/1';
+process.env.JWT_SECRET = 'test-jwt-secret-at-least-32-characters-long';
+process.env.JWT_EXPIRES_IN = '1h';
+process.env.WEBHOOK_SECRET = 'whsec_aiopen_r2_test';
+process.env.WEBHOOK_TOLERANCE_SECONDS = '300';
+process.env.DISPATCH_OFFER_TTL_SECONDS = '30';
+process.env.RIDER_OFFLINE_SECONDS = '60';
+process.env.RIDER_LOCATION_TTL_SECONDS = '120';
+process.env.RIDER_RADIUS_METERS = '5000';
+process.env.MAX_DISPATCH_CANDIDATES = '50';
+process.env.DELIVERY_FEE = '30';
+process.env.ETA_AVG_SPEED_KMH = '20';
+process.env.ETA_HANDOFF_BUFFER_MIN = '3';
+process.env.ETA_PREP_BUFFER_MIN = '0';
+process.env.LLM_PROVIDER = 'none';
+process.env.ENABLE_EVAL_ENDPOINTS = 'true';
+process.env.LOG_LEVEL = 'silent';
+process.env.WORKER_CONCURRENCY = '4';
